@@ -18,7 +18,25 @@ pub enum LSXServerError {
 pub async fn start_server(port: u16, maxima: LockedMaxima) -> Result<(), LSXServerError> {
     let addr = "127.0.0.1:".to_string() + port.to_string().as_str();
 
-    let listener = TcpListener::bind(&addr)?;
+    let listener;
+    #[cfg(target_os = "linux")]
+    if let Ok(fd) = std::env::var("LISTEN_FDS") {
+        use std::os::unix::io::FromRawFd;
+        listener = unsafe {
+            TcpListener::from_raw_fd(
+                fd.parse::<i32>()
+                    .map_err(|err| LSXServerError::Io(std::io::Error::other(err.to_string())))?,
+            )
+        };
+    } else {
+        listener = TcpListener::bind(&addr)?;
+    };
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        listener = TcpListener::bind(&addr)?;
+    }
+
     listener.set_nonblocking(true)?;
     info!("Listening on: {}", addr);
 
